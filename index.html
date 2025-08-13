@@ -295,7 +295,7 @@
                     </div>
                     <div>
                         <div class="card-title">Nilai Kolateral</div>
-                        <div class="card-subtitle">0.00987431 BTC</div>
+                        <div class="card-subtitle">0.01091542 BTC</div>
                     </div>
                 </div>
                 <div class="card-value" id="collateral-value">
@@ -315,7 +315,7 @@
                     </div>
                 </div>
                 <div class="card-value">
-                    $549.68
+                    $652
                 </div>
             </div>
 
@@ -364,6 +364,231 @@
             <div class="card">
                 <div class="card-header">
                     <div class="card-icon ltv-icon">
+                        <i class="fas fa-heartbeat"></i>
+                    </div>
+                    <div>
+                        <div class="card-title">Health Factor</div>
+                        <div class="card-subtitle">Position Health</div>
+                    </div>
+                </div>
+                <div class="card-value" id="health-factor">
+                    0.00
+                </div>
+                <div style="font-size: 0.9rem; color: #666; margin-top: 10px;">
+                    Health Factor > 1.0 = Aman
+                </div>
+            </div>
+        </div>
+
+        <div class="info-section">
+            <h3><i class="fas fa-info-circle"></i> Informasi STRB</h3>
+            <div class="info-grid">
+                <div class="info-item">
+                    <h4>Kolateral Bitcoin</h4>
+                    <p>Jumlah Bitcoin yang dijadikan jaminan dalam protokol CeFi OKX untuk mendapatkan pinjaman USDT.</p>
+                </div>
+                <div class="info-item">
+                    <h4>LTV Maksimum</h4>
+                    <p>Batas maksimum LTV adalah 96.98% untuk menjaga keamanan posisi dan menghindari risiko likuidasi.</p>
+                </div>
+                <div class="info-item">
+                    <h4>Manajemen Risiko</h4>
+                    <p>Jika LTV mendekati 75%, dana komunitas Arisanvestasi akan digunakan sebagai backup untuk menambah kolateral.</p>
+                </div>
+                <div class="info-item">
+                    <h4>Update Real-time</h4>
+                    <p>Data harga Bitcoin diperbarui setiap 30 detik menggunakan API CoinGecko untuk akurasi tinggi.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="last-updated">
+            <i class="fas fa-clock"></i> Terakhir diperbarui: <span id="last-updated">-</span>
+        </div>
+    </div>
+
+    <script>
+        // STRB Configuration
+        const STRB_CONFIG = {
+            collateralBTC: 0.01091542,
+            loanUSDT: 652,
+            maxLTV: 96.98,
+            warningLTV: 70,
+            dangerLTV: 75
+        };
+
+        // DOM Elements
+        const elements = {
+            btcPrice: document.getElementById('btc-price'),
+            collateralValue: document.getElementById('collateral-value'),
+            ltvRatio: document.getElementById('ltv-ratio'),
+            ltvProgress: document.getElementById('ltv-progress'),
+            ltvStatus: document.getElementById('ltv-status'),
+            riskLevel: document.getElementById('risk-level'),
+            liquidationPrice: document.getElementById('liquidation-price'),
+            healthFactor: document.getElementById('health-factor'),
+            lastUpdated: document.getElementById('last-updated')
+        };
+
+        // Format currency
+        function formatCurrency(amount, currency = 'USD') {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: currency,
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(amount);
+        }
+
+        // Format percentage
+        function formatPercentage(value) {
+            return `${value.toFixed(2)}%`;
+        }
+
+        // Get Bitcoin price from CoinGecko API
+        async function getBitcoinPrice() {
+            try {
+                const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true');
+                const data = await response.json();
+                return {
+                    price: data.bitcoin.usd,
+                    change24h: data.bitcoin.usd_24h_change
+                };
+            } catch (error) {
+                console.error('Error fetching Bitcoin price:', error);
+                return null;
+            }
+        }
+
+        // Calculate LTV and other metrics
+        function calculateMetrics(btcPrice) {
+            const collateralValueUSD = STRB_CONFIG.collateralBTC * btcPrice;
+            const ltvRatio = (STRB_CONFIG.loanUSDT / collateralValueUSD) * 100;
+            const healthFactor = collateralValueUSD / STRB_CONFIG.loanUSDT;
+            const liquidationPrice = STRB_CONFIG.loanUSDT / (STRB_CONFIG.collateralBTC * (STRB_CONFIG.maxLTV / 100));
+
+            return {
+                collateralValueUSD,
+                ltvRatio,
+                healthFactor,
+                liquidationPrice
+            };
+        }
+
+        // Update LTV status and styling
+        function updateLTVStatus(ltvRatio) {
+            let statusClass, statusText, statusIcon, progressClass;
+
+            if (ltvRatio < STRB_CONFIG.warningLTV) {
+                statusClass = 'status-safe';
+                statusText = 'Aman';
+                statusIcon = 'fa-check-circle';
+                progressClass = 'safe';
+            } else if (ltvRatio < STRB_CONFIG.dangerLTV) {
+                statusClass = 'status-warning';
+                statusText = 'Peringatan';
+                statusIcon = 'fa-exclamation-triangle';
+                progressClass = 'warning';
+            } else {
+                statusClass = 'status-danger';
+                statusText = 'Bahaya';
+                statusIcon = 'fa-exclamation-circle';
+                progressClass = 'danger';
+            }
+
+            elements.ltvStatus.className = `status-indicator ${statusClass}`;
+            elements.ltvStatus.innerHTML = `<i class="fas ${statusIcon}"></i> ${statusText}`;
+            
+            elements.ltvProgress.className = `progress-fill ${progressClass}`;
+            elements.ltvProgress.style.width = `${Math.min(ltvRatio, 100)}%`;
+        }
+
+        // Update risk level
+        function updateRiskLevel(ltvRatio, healthFactor) {
+            let riskText, riskClass;
+
+            if (ltvRatio < STRB_CONFIG.warningLTV) {
+                riskText = 'Rendah';
+                riskClass = 'safe';
+            } else if (ltvRatio < STRB_CONFIG.dangerLTV) {
+                riskText = 'Sedang';
+                riskClass = 'warning';
+            } else {
+                riskText = 'Tinggi';
+                riskClass = 'danger';
+            }
+
+            elements.riskLevel.textContent = riskText;
+            elements.riskLevel.className = `card-value ${riskClass}`;
+        }
+
+        // Update all data
+        async function updateData() {
+            try {
+                const btcData = await getBitcoinPrice();
+                if (!btcData) return;
+
+                const metrics = calculateMetrics(btcData.price);
+
+                // Update Bitcoin price with change indicator
+                const changeIcon = btcData.change24h >= 0 ? 'fa-arrow-up' : 'fa-arrow-down';
+                const changeColor = btcData.change24h >= 0 ? '#4CAF50' : '#F44336';
+                elements.btcPrice.innerHTML = `
+                    ${formatCurrency(btcData.price)}
+                    <i class="fas ${changeIcon}" style="color: ${changeColor}; font-size: 1rem; margin-left: 10px;"></i>
+                `;
+
+                // Update collateral value
+                elements.collateralValue.textContent = formatCurrency(metrics.collateralValueUSD);
+
+                // Update LTV ratio
+                elements.ltvRatio.textContent = formatPercentage(metrics.ltvRatio);
+                updateLTVStatus(metrics.ltvRatio);
+
+                // Update risk level
+                updateRiskLevel(metrics.ltvRatio, metrics.healthFactor);
+
+                // Update health factor
+                elements.healthFactor.textContent = metrics.healthFactor.toFixed(3);
+                if (metrics.healthFactor < 1.2) {
+                    elements.healthFactor.style.color = '#F44336';
+                    elements.healthFactor.classList.add('pulse');
+                } else {
+                    elements.healthFactor.style.color = '#4CAF50';
+                    elements.healthFactor.classList.remove('pulse');
+                }
+
+                // Update liquidation price
+                elements.liquidationPrice.textContent = `Harga Likuidasi: ${formatCurrency(metrics.liquidationPrice)}`;
+
+                // Update last updated time
+                elements.lastUpdated.textContent = new Date().toLocaleString('id-ID');
+
+            } catch (error) {
+                console.error('Error updating data:', error);
+            }
+        }
+
+        // Initialize and set up auto-refresh
+        document.addEventListener('DOMContentLoaded', function() {
+            updateData(); // Initial load
+            setInterval(updateData, 30000); // Update every 30 seconds
+        });
+
+        // Add some visual feedback on card hover
+        document.querySelectorAll('.card').forEach(card => {
+            card.addEventListener('mouseenter', function() {
+                this.style.transform = 'translateY(-8px) scale(1.02)';
+            });
+            
+            card.addEventListener('mouseleave', function() {
+                this.style.transform = 'translateY(0) scale(1)';
+            });
+        });
+    </script>
+</body>
+</html>
+
                         <i class="fas fa-heartbeat"></i>
                     </div>
                     <div>
